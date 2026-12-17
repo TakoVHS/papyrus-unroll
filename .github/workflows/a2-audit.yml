@@ -1,0 +1,38 @@
+name: A2 provenance audit
+on:
+  push:
+    branches: [research/a2-validation]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy scikit-learn
+      - name: Audit published configuration and test paired metrics
+        run: |
+          python - <<'PY'
+          import json, urllib.request
+          from sklearn.metrics import average_precision_score
+          url = 'https://raw.githubusercontent.com/ScrollPrize/villa/3f7e0de539003b2391d99851cb9a84391cb2dbb9/vesuvius/src/vesuvius/ink_detection/configs/aligned21_hybrid_3d2d.json'
+          with urllib.request.urlopen(url, timeout=60) as f:
+              config = json.load(f)
+          keys = sorted({k for d in config['datasets'] for k in d['sampling_physical_segment_keys'].values()})
+          y = [0,1,0,1]
+          a = average_precision_score(y,[0.1,0.9,0.2,0.8])
+          b = average_precision_score(y,[0.9,0.1,0.8,0.2])
+          assert a == 1 and a > b
+          report = dict(status='HOLD', reason='No independently verified labeled surface or exact checkpoint training manifest', configured_physical_segments=keys, configured_scrolls=sorted({k.split(':')[0] for k in keys}), synthetic_ap_metric=a, synthetic_ap_baseline=b, source=url)
+          print(json.dumps(report, indent=2))
+          with open('a2-audit.json','w') as f:
+              json.dump(report,f,indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a2-provenance-audit
+          path: a2-audit.json
