@@ -1,0 +1,33 @@
+name: Test and package
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt libigl==2.6.3
+      - run: python -m pytest -q
+  release:
+    needs: tests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package code and publish v0.1.0 once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if gh release view v0.1.0 >/dev/null 2>&1; then exit 0; fi
+          echo "c92db1fb548b3a5fd049a21dbe231534edf7259a5be6d2c1a8bceb9f47e6d191  evidence/Papyrus-Review.zip" | sha256sum -c -
+          git archive -o Papyrus-Unroll-MIT.zip HEAD -- LICENSE README.md SAMPLING.md requirements.txt unroll.py baseline.py test_unroll.py a1
+          echo >> Progress-Prize.md
+          echo "Public commit [${GITHUB_SHA}](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})." >> Progress-Prize.md
+          gh release create v0.1.0 --target "$GITHUB_SHA" --title "Papyrus Unroll v0.1.0" --notes "MIT software. Review assets separately licensed CC BY-NC 4.0. No CT volumes or weights." evidence/Papyrus-Review.zip Papyrus-Unroll-MIT.zip Progress-Prize.md

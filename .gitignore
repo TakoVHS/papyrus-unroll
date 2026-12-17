@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+*.pth
+*.zarr/
+*.tif
+*.npz
+a1/experiments/
+a1/a1/
+a1/vesuvius/
+a1/vc_reader/
+a1/tree
+a1/docs/
