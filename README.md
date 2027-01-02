@@ -28,7 +28,28 @@ Weight 30 reaches LSCM angle error within 0.0002 degrees with smaller length and
 ## Comparing window blending
 `python blend.py manifest.json outdir` blends overlapping ink-prediction windows with equal and Hann weights, scores both on identical labeled pixels per segment (F1, false-positive rate, recall, average precision, Brier) and reports single-window error by distance to the window edge. The file header documents the manifest.
 
-Why it matters: a tapered window discards evidence, equal weights trust unreliable borders. Synthetic tests show both outcomes. With uniform error equal weights win, with degraded borders Hann wins. Check the edge profile of your model on development segments before fixing a rule, and compare average precision as well as F1 at one threshold, because blending also shifts scores. No scroll result is claimed for this tool yet.
+Why it matters: a tapered window discards evidence, equal weights trust unreliable borders. Synthetic tests show both outcomes. With uniform error equal weights win, with degraded borders Hann wins. Check the edge profile of your model on development segments before fixing a rule, and compare average precision as well as F1 at one threshold, because blending also shifts scores.
+
+### Exploratory scroll result, 2 January 2027
+Equal and Hann weights were compared once on 10 labeled segments (8 main segments and one discovery segment of PHerc0139, one segment of PHerc1667) with the public `scrollprize/ink_9um` checkpoints, two seeds, three depth positions, threshold 0.5. F1 and average precision (AP) in percent. Ratio is the single-window Brier error in the outer 8 pixels divided by the error at 40 pixels or more from the edge.
+
+| Segment | F1 Hann / equal | AP Hann / equal | AP gain of Hann | Ratio |
+|---|---|---|---|---|
+| PHerc0139 w045 | 80.23 / 79.13 | 88.64 / 90.66 | -2.02 | 1.054 |
+| PHerc0139 w030 | 97.49 / 97.36 | 98.64 / 99.23 | -0.59 | 1.122 |
+| PHerc1667 w029 | 71.40 / 73.96 | 85.10 / 85.25 | -0.14 | 1.152 |
+| PHerc0139 w044 | 96.59 / 96.96 | 99.13 / 99.64 | -0.51 | 1.155 |
+| PHerc0139 w041 | 98.68 / 98.65 | 99.96 / 99.95 | +0.01 | 1.167 |
+| PHerc0139 w043 | 98.90 / 98.74 | 99.98 / 99.97 | +0.01 | 1.181 |
+| PHerc0139 w035 | 98.01 / 97.79 | 99.83 / 99.80 | +0.02 | 1.189 |
+| PHerc0139 w039 | 97.89 / 97.79 | 99.87 / 99.85 | +0.02 | 1.189 |
+| PHerc0139 w029_2025010827 | 65.99 / 63.57 | 79.22 / 76.68 | +2.54 | 1.199 |
+| PHerc0139 w040 | 97.75 / 97.59 | 99.82 / 99.80 | +0.02 | 1.264 |
+
+- The ranking agrees with the edge hypothesis: Spearman correlation of ratio and AP gain is 0.95 (0.93 from the rounded values shown here). The rule (at least 0.5 on six segments) was written before this calculation.
+- F1 and AP prefer different rules in two segments. On PHerc1667 w029 equal weights gain 2.55 points of F1 but only 0.14 points of AP, so most of that F1 difference is a shift of scores around 0.5. **Do not choose a blending rule from F1 at one threshold.**
+
+Limits. Hann and equal weights had been compared on these tiles before, so the result is exploratory. Error rises at the edge in every segment, hence the case of a flat profile is untested on real data. In five segments the AP gain is below 0.03 points. The network probably saw most of these labels in training. The observed crossover between 1.155 and 1.167 was found after the fact and is not a recommended cutoff. This is not a blind test and not a new reading. Values: `evidence/window-blending-2027-01-02.csv`, derived from Vesuvius Challenge data and labels, CC BY-NC 4.0.
 
 ## Evaluation
 [Progress Prize summary](Progress-Prize.md) · [Mesh sampling and A1](SAMPLING.md) · [Geometry evidence](evidence/Papyrus-Review.zip)

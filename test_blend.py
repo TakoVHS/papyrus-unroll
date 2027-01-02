@@ -1,7 +1,10 @@
+import csv
 import json
+from pathlib import Path
 import numpy as np
 import pytest
-from blend import blend, compare, edge_distance, average_precision
+from scipy.stats import spearmanr
+from blend import blend, compare, edge_distance, average_precision, summary
 
 
 def make(tmp, edge, noise, segments=4, seed=0):
@@ -69,3 +72,26 @@ def test_average_precision_with_ties():
     t = np.array([True, False, True, False])
     assert average_precision(t, np.array([0.9, 0.8, 0.7, 0.1])) == pytest.approx(5 / 6)
     assert average_precision(t, np.full(4, 0.5)) == pytest.approx(0.5)
+
+
+def test_summary_reports_ratio_and_threshold_effect(tmp_path):
+    rows, profile = compare(make(tmp_path, edge=1.0, noise=0.1))
+    s = summary(rows, profile, center=24)
+    assert all(r["edge_to_center"] > 2 and r["ap_hann_minus_equal"] > 0 for r in s)
+    fake = [dict(segment="a", rule=k, ap=ap, f1=f1) for k, ap, f1 in (("hann", 0.7, 0.6), ("equal", 0.8, 0.5))]
+    r = summary(fake, {"a": {0: 2.0, 40: 1.0}})[0]
+    assert r["threshold_effect"] and r["edge_to_center"] == 2
+
+
+def test_published_table_supports_readme_statements():
+    path = Path(__file__).with_name("evidence") / "window-blending-2027-01-02.csv"
+    with path.open() as f:
+        t = [{k: float(v) if k[:2] in ("f1", "ap", "ed") else v for k, v in r.items()} for r in csv.DictReader(f)]
+    ap = [r["ap_hann_pct"] - r["ap_equal_pct"] for r in t]
+    f1 = [r["f1_hann_pct"] - r["f1_equal_pct"] for r in t]
+    ratio = [r["edge_to_center_brier"] for r in t]
+    assert len(t) == 10 and min(ratio) > 1
+    assert spearmanr(ratio, ap).statistic > 0.9
+    assert sum(a * b < 0 for a, b in zip(ap, f1)) == 2
+    assert sum(abs(a) < 0.03 for a in ap) == 5
+    assert max(r for r, a in zip(ratio, ap) if a < 0) < min(r for r, a in zip(ratio, ap) if a > 0)

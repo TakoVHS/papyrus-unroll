@@ -157,6 +157,27 @@ def compare(manifest, rules=("equal", "hann")):
     return rows, profiles
 
 
+def summary(rows, profiles, center=40):
+    """Per segment: edge/center error ratio and Hann minus equal for AP and F1.
+
+    threshold_effect marks segments where AP and F1 disagree on the better rule,
+    so the F1 difference at 0.5 does not reflect better ranking of pixels.
+    """
+    by = {(r["segment"], r["rule"]): r for r in rows}
+    out = []
+    for seg, p in profiles.items():
+        inner = [v for k, v in p.items() if k >= center]
+        hann, equal = by[seg, "hann"], by[seg, "equal"]
+        ap, f1 = hann["ap"] - equal["ap"], hann["f1"] - equal["f1"]
+        usable = 0 in p and inner and np.mean(inner) > 0
+        out.append(
+            {"segment": seg, "edge_to_center": p[0] / float(np.mean(inner)) if usable else None,
+             "ap_hann_minus_equal": ap, "f1_hann_minus_equal": f1,
+             "threshold_effect": bool(np.isfinite(ap) and ap * f1 < 0)}
+        )
+    return out
+
+
 if __name__ == "__main__":
     rows, profiles = compare(sys.argv[1])
     out = Path(sys.argv[2])
@@ -166,6 +187,7 @@ if __name__ == "__main__":
         w.writeheader()
         w.writerows(rows)
     (out / "edge-profile.json").write_text(json.dumps(profiles, indent=2) + "\n")
-    for r in rows:
+    brief = summary(rows, profiles)
+    (out / "summary.json").write_text(json.dumps(brief, indent=2) + "\n")
+    for r in (*rows, *brief):
         print(r)
-    print(json.dumps(profiles, indent=2))
