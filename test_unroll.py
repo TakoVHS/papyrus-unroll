@@ -35,3 +35,43 @@ def test_truncated(tmp_path):
             [0, 0, 0],
             tmp_path / "bad",
         )
+
+
+def curved():
+    y, x = np.mgrid[:9, :12] * 20.0
+    return np.stack([x, y, 6 * np.sin(x / 60) * np.cos(y / 50)], -1)
+
+
+def angle_error(a, uv, f):
+    def angles(t):
+        p = t - np.roll(t, 1, axis=1)
+        q = t - np.roll(t, -1, axis=1)
+        c = (p * q).sum(2) / np.linalg.norm(p, axis=2) / np.linalg.norm(q, axis=2)
+        return np.degrees(np.arccos(np.clip(c, -1, 1)))
+
+    return np.mean(abs(angles(uv[f]) - angles(a.reshape(-1, 3)[f])))
+
+
+def test_angle_weight_trades_length_for_angles():
+    a = curved()
+    runs = [flatten(a, w) for w in (0, 1, 30)]
+    angle = [angle_error(a, uv, f) for uv, f, _ in runs]
+    length = [s["optimized"]["rms_pct"] for _, _, s in runs]
+    assert angle[0] > angle[1] > angle[2]
+    assert length[0] < length[1] < length[2]
+
+
+def test_angle_weight_keeps_developable_patch_exact():
+    t = np.linspace(0, 1.2, 12)
+    y, k = np.mgrid[:9, :12]
+    a = np.stack([200 * np.sin(t[k]), y * 20.0, 200 * np.cos(t[k])], -1)
+    for w in (0, 30):
+        uv, f, s = flatten(a, w)
+        assert s["optimized"]["rms_pct"] < 0.05
+        assert angle_error(a, uv, f) < 0.05
+
+
+def test_angle_weight_rejects_bad_values():
+    for w in (-1, np.nan):
+        with pytest.raises(ValueError):
+            flatten(curved(), w)
